@@ -1,2 +1,4 @@
-Flask>=3.0
-pytest>=8.0
+flask
+python-dotenv
+python
+groq

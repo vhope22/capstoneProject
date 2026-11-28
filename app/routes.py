@@ -20,4 +20,19 @@ def health():
 @bp.post("/api/summarize")
 def summarize():
     """Validate submitted text or a .txt file and return a summary."""
-    raise NotImplementedError
+    text = request.form.get("text, "")
+    summary = ""
+    if request.method == "POST":
+        result = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": "You are a helpful assistant that summarizes text."},
+                {"role": "user", "content": text}
+            ]
+        )
+        summary = result.choices[0].message.content
+
+    return render_template("index.html", summary=summary)
+
+if __name__ == "__main__":
+    app.run(debug=True)
