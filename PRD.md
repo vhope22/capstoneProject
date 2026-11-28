@@ -2,14 +2,14 @@
 
 ## Text Summary Generator
 
-| Field | Value |
-| --- | --- |
-| Product name | Text Summary Generator |
-| Document version | 1.0 |
-| Status | Draft for implementation |
-| Platform | Web application |
-| Primary stack | Python, Flask |
-| Document date | November 25, 2026 |
+| Field            | Value                    |
+| ---------------- | ------------------------ |
+| Product name     | Text Summary Generator   |
+| Document version | 1.0                      |
+| Status           | Draft for implementation |
+| Platform         | Web application          |
+| Primary stack    | Python, Flask, Groq      |
+| Document date    | November 25, 2026        |
 
 ---
 
@@ -94,7 +94,7 @@ A single primary page is enough for the first release.
    - File picker button (`accept=".txt"`)
    - Paste textarea with its own submit action
 3. **Status region.** Idle, validating, summarizing, success, or error. Errors stay next to the action that caused them.
-4. **Result region.** Hidden until the first successful summary. Then it becomes a two-column layout:
+4. **Result region.** A two-column layout:
    - Left: Original text
    - Right: Summarized text
 5. **Actions on the result.** Copy summary, and clear / start over.
@@ -107,7 +107,7 @@ On narrow screens the two columns stack vertically, original first, summary seco
 - The drag zone highlights when a file is dragged over it.
 - After a valid file is chosen or dropped, the file name and size appear before or as the request is sent.
 - Paste and file input are alternative sources for one submission, not a combined document. Submitting one source replaces any previous result.
-- If both a selected file and pasted text are present, the control the user just activated wins. The interface should make the active source obvious (for example, “Using pasted text” or “Using notes.txt”) so the user is not surprised.
+- If both a selected file and pasted text are present, the control the user just activated wins.
 
 ### 7.3 Visual tone
 
@@ -172,7 +172,7 @@ The interface should feel calm and readable:
 - Free of invented facts that are not supported by the source, to the extent the chosen method allows
 - Returned as plain text, with paragraph breaks preserved when the summary has more than one paragraph
 
-**FR-12. Deterministic fallback.** The release must work without a paid external API. The default summarizer is an on-server extractive method (rank sentences by word importance and select the top sentences in their original order). If an optional abstractive provider is configured later, the same request and response shape stays in place.
+**FR-12. AI powered.** The release must work with an external API. The API will provide the web application with the summarizing power of a LLM. This will be done via Groq.
 
 **FR-13. Short input.** Text under 20 characters is rejected. Text that is valid but already very short (under about 40 words) may be returned with a light reduction or with a note in the response that the source was too short for a substantial cut. The UI still shows both panels.
 
@@ -229,18 +229,18 @@ The interface should feel calm and readable:
 
 ## 9. Non-functional requirements
 
-| ID | Requirement |
-| --- | --- |
-| NFR-1 | A typical 5,000-word `.txt` file returns a summary in under 3 seconds on a local development machine, excluding the user’s network. |
-| NFR-2 | The page is usable with keyboard only. |
-| NFR-3 | Text and controls meet WCAG 2.2 AA contrast for the default theme. |
-| NFR-4 | The server uses the Flask development server only for local development. Production notes specify a WSGI server such as Gunicorn. |
-| NFR-5 | Dependencies are pinned in `requirements.txt`. |
-| NFR-6 | Secrets, if an optional model API is added later, come from environment variables and are never committed. |
-| NFR-7 | The app does not log full document bodies. Logs may include status code, latency, byte size, and error code. |
-| NFR-8 | Concurrent requests are safe. Summarization must not rely on process-global mutable buffers for user text. |
-| NFR-9 | The UI remains understandable at 200% browser zoom. |
-| NFR-10 | Supported browsers: current Chrome, Firefox, Safari, and Edge. |
+| ID     | Requirement                                                                                                                         |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| NFR-1  | A typical 5,000-word `.txt` file returns a summary in under 3 seconds on a local development machine, excluding the user’s network. |
+| NFR-2  | The page is usable with keyboard only.                                                                                              |
+| NFR-3  | Text and controls meet WCAG 2.2 AA contrast for the default theme.                                                                  |
+| NFR-4  | The server uses the Flask development server only for local development. Production notes specify a WSGI server such as Gunicorn.   |
+| NFR-5  | Dependencies are pinned in `requirements.txt`.                                                                                      |
+| NFR-6  | Secrets come from environment variables and are never committed.                                                                    |
+| NFR-7  | The app does not log full document bodies. Logs may include status code, latency, byte size, and error code.                        |
+| NFR-8  | Concurrent requests are safe. Summarization must not rely on process-global mutable buffers for user text.                          |
+| NFR-9  | The UI remains understandable at 200% browser zoom.                                                                                 |
+| NFR-10 | Supported browsers: current Chrome, Firefox, Safari, and Edge.                                                                      |
 
 ---
 
@@ -255,10 +255,9 @@ capstoneProject/
     routes.py            # page + /api/summarize + /health
     summarizer.py        # extractive summary
     validation.py        # extension, size, encoding, length
-    templates/
-      index.html
     static/
       css/styles.css
+      index.html
       js/app.js
   tests/
     test_validation.py
@@ -273,6 +272,7 @@ capstoneProject/
 
 - Python 3.11 or newer
 - Flask for routing, templates, and request handling
+- Groq for API key and LLM
 - Server-rendered shell (`index.html`) plus a small script that calls `POST /api/summarize`
 - No database
 - Standard library plus a minimal set of packages. Extractive summarization should not require a network call.
@@ -293,18 +293,7 @@ flowchart LR
   errorJson --> message
 ```
 
-### 10.4 Summarizer behavior (v1)
-
-1. Split normalized text into sentences.
-2. Tokenize into words, lowercase, and drop a small English stopword list.
-3. Score each sentence by the sum of word frequencies, with a light penalty for very long sentences.
-4. Choose sentences until the target word budget is reached (default 25% of original words, minimum 1 sentence, maximum 40% so the result stays shorter).
-5. Emit chosen sentences in their original order so the summary still reads in source order.
-6. If sentence splitting yields a single sentence, return that sentence and set a `stats.note` of `source_too_short` when the word count is under 40.
-
-This method is explainable, offline, and fast. It is extractive: it selects existing sentences. It does not paraphrase.
-
-### 10.5 API errors
+### 10.4 API errors
 
 | HTTP | `error.code` | When |
 | --- | --- | --- |
@@ -328,7 +317,7 @@ Example:
 }
 ```
 
-### 10.6 Security and robustness
+### 10.5 Security and robustness
 
 - Limit request body size in Flask (`MAX_CONTENT_LENGTH`) as well as in application checks.
 - Do not execute file contents. Text is data, never passed to a shell or template as code.
@@ -342,20 +331,20 @@ Example:
 
 ## 11. Content and copy
 
-| Element | Copy |
-| --- | --- |
-| Title | Text Summary Generator |
-| Subtitle | Drop a .txt file, upload one, or paste text. See the original and a shorter version side by side. |
-| Drop zone | Drop a .txt file here |
-| File button | Choose .txt file |
-| Paste label | Or paste text |
-| Paste button | Summarize text |
-| Original heading | Original |
-| Summary heading | Summary |
-| Copy button | Copy summary |
-| Reset button | Start over |
-| Type error | Only .txt files are allowed. |
-| Empty error | Add some text to summarize. |
+| Element          | Copy                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| Title            | Text Summary Generator                                                                                     |
+| Subtitle         | Drag and drop a .txt file, upload one, or paste text. See the original and a shorter version side by side. |
+| Drop zone        | Drop a .txt file here                                                                                      |
+| File button      | Choose .txt file                                                                                           |
+| Paste label      | Or paste text                                                                                              |
+| Paste button     | Summarize text                                                                                             |
+| Original heading | Original                                                                                                   |
+| Summary heading  | Summary                                                                                                    |
+| Copy button      | Copy summary                                                                                               |
+| Reset button     | Start over                                                                                                 |
+| Type error       | Only .txt files are allowed.                                                                               |
+| Empty error      | Add some text to summarize.                                                                                |
 
 ---
 
@@ -435,13 +424,13 @@ No third-party analytics in v1. Success for the release is measured by acceptanc
 
 ## 15. Milestones
 
-| Milestone | Outcome |
-| --- | --- |
-| M1. Skeleton | Flask app serves `/` and `/health`. Static page shows all three input methods and empty result panels. |
-| M2. Validation | Client and server reject bad type, empty text, and oversize input with the specified messages. |
-| M3. Summary | Extractive summarizer and `POST /api/summarize` return original, summary, and stats. |
-| M4. Comparison UI | Side-by-side panels, loading state, copy, and reset. |
-| M5. Hardening | Tests, size limits, safe rendering, README run instructions. |
+| Milestone         | Outcome                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| M1. Skeleton      | Flask app serves `/` and `/health`. Static page shows all three input methods and empty result panels. |
+| M2. Validation    | Client and server reject bad type, empty text, and oversize input with the specified messages.         |
+| M3. Summary       | LLM summarizer and `POST /api/summarize` return original, summary, and stats.                          |
+| M4. Comparison UI | Side-by-side panels, loading state, copy, and reset.                                                   |
+| M5. Hardening     | Tests, size limits, safe rendering, README run instructions.                                           |
 
 ---
 
@@ -449,7 +438,7 @@ No third-party analytics in v1. Success for the release is measured by acceptanc
 
 1. English text is the quality target. Other languages may pass through the extractive method with weaker sentence scores because the stopword list is English.
 2. One megabyte is enough for essays, articles, and notes and small enough to keep requests cheap.
-3. Extractive summaries are acceptable for v1 because they stay faithful to the source and need no API key.
+3. LLM summaries are acceptable for v1 because they have advanced generating capabilities.
 4. No login is required by the assignment or the product description.
 5. The application is a course-scale web app, deployed locally first.
 
@@ -457,13 +446,13 @@ No third-party analytics in v1. Success for the release is measured by acceptanc
 
 These do not block M1–M4. Defaults are listed so implementation can proceed.
 
-| Decision | Default for v1 |
-| --- | --- |
+| Decision       | Default for v1            |
+| -------------- | ------------------------- |
 | Summary length | About 25% of source words |
-| Maximum upload | 1 MB |
-| Minimum input | 20 characters |
-| Abstractive model | Off. Optional later behind the same API. |
-| Storage | None |
+| Maximum upload | 1 MB                      |
+| Minimum input  | 20 characters             |
+| Storage        | None                      |
+|                |                           |
 
 ---
 
@@ -472,18 +461,17 @@ These do not block M1–M4. Defaults are listed so implementation can proceed.
 Out of scope now, reasonable later:
 
 - Adjustable summary length
-- Download summary as `.txt`
-- Optional abstractive provider behind an environment variable
-- Dark theme
+- Download summary
+- Optional abstractive provider behind aDark theme
 - Remembering the last summary in `sessionStorage` only, still with no server storage
 
 ---
 
 ## 19. Glossary
 
-| Term | Meaning |
-| --- | --- |
-| Original | The normalized text that was summarized |
-| Summary | The shorter text returned by the server |
-| Extractive summary | A summary built by selecting sentences from the source |
+| Term      | Meaning                                            |
+| --------- | -------------------------------------------------- |
+| Original  | The normalized text that was summarized            |
+| Summary   | The shorter text returned by the server            |
+|           |                                                    |
 | Drop zone | The page region that accepts a dragged `.txt` file |
